@@ -6,12 +6,13 @@ import Footer from "@/components/Footer";
 import { toast } from "sonner";
 import { LogIn, Lock, Mail } from "lucide-react";
 import usePageTitle from "@/lib/usePageTitle";
+import GoogleButton from "@/components/GoogleButton";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, googleAuth } = useAuth();
   const navigate = useNavigate();
   usePageTitle("Log in");
 
@@ -29,6 +30,21 @@ export default function Login() {
     }
   };
 
+  const handleGoogle = async (credential) => {
+    try {
+      await googleAuth(credential);
+      toast.success("Logged in successfully!");
+      navigate("/dashboard");
+    } catch (err) {
+      if (err?.response?.data?.code === "needs_signup") {
+        toast.message("No KIVO account for that Google email yet. Create one here.");
+        navigate("/signup");
+        return;
+      }
+      toast.error(err?.response?.data?.detail || "Google sign-in failed. Please try again.");
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
@@ -41,6 +57,7 @@ export default function Login() {
             </p>
           </div>
 
+          <GoogleButton onCredential={handleGoogle} text="signin_with" />
           <form onSubmit={handleSubmit} className="space-y-4" data-testid="login-form">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: "var(--pf-muted)" }}>

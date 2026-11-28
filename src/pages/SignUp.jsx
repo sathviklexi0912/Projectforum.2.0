@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { User, Mail, Lock } from "lucide-react";
 import usePageTitle from "@/lib/usePageTitle";
 import ProfileTypeFields from "@/components/ProfileTypeFields";
+import GoogleButton from "@/components/GoogleButton";
 
 export default function SignUp() {
   usePageTitle("Create your profile");
@@ -25,7 +26,7 @@ export default function SignUp() {
   });
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { register } = useAuth();
+  const { register, googleAuth } = useAuth();
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -50,6 +51,25 @@ export default function SignUp() {
     }
   };
 
+  const handleGoogle = async (credential) => {
+    if (!accepted) {
+      toast.error("Tick the Terms box first, then continue with Google.");
+      return;
+    }
+    try {
+      const { isNew } = await googleAuth(credential, { accept_terms: true, profile_type: formData.profile_type });
+      if (isNew) {
+        toast.success("Account created. Add a few details so people can find you.");
+        navigate("/edit-profile?welcome=1");
+      } else {
+        toast.success("You already had an account, so we logged you in.");
+        navigate("/dashboard");
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Google sign-in failed. Please try again.");
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
@@ -62,6 +82,12 @@ export default function SignUp() {
             </p>
           </div>
 
+          <GoogleButton
+            onCredential={handleGoogle}
+            text="signup_with"
+            disabled={!accepted}
+            note={accepted ? null : "Tick the Terms box at the bottom first to use Google."}
+          />
           <form onSubmit={handleSubmit} className="space-y-4" data-testid="signup-form">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: "var(--pf-muted)" }}>

@@ -4,6 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { OAuth2Client } from "google-auth-library";
 import cors from "cors";
 import {
   connectDB,
@@ -353,6 +354,84 @@ api.post("/auth/login", async (req, res) => {
   loginLimiter.clear(limitKey);
   const token = create_token(user.id, normalizedEmail);
   return res.json({ token, user: serialize_user(user) });
+});
+
+// ---------- Google sign-in ----------
+// The browser gets a signed ID token from Google; we check it with Google's keys, then sign the person in.
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
+
+// Public settings the front end needs. The Client ID is not a secret (it is visible in every Google button).
+api.get("/config", (_req, res) => {
+  res.json({ google_client_id: GOOGLE_CLIENT_ID || null });
+});
+
+api.post("/auth/google", async (req, res) => {
+  if (!googleClient) {
+    return res.status(503).json({ detail: "Google sign-in isn't set up yet." });
+  }
+  const { credential, accept_terms, profile_type } = req.body || {};
+  if (typeof credential !== "string" || !credential) {
+    return res.status(400).json({ detail: "Missing Google credential." });
+  }
+  const limitKey = `google|${clientIp(req)}`;
+  const wait = loginLimiter.blocked(limitKey);
+  if (wait) {
+    return res.status(429).json({ detail: `Too many attempts. Try again in ${wait} minute(s).` });
+  }
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: GOOGLE_CLIENT_ID });
+    payload = ticket.getPayload();
+  } catch {
+    loginLimiter.fail(limitKey);
+    return res.status(401).json({ detail: "Google sign-in failed. Please try again." });
+  }
+  if (!payload?.email || payload.email_verified !== true) {
+    return res.status(401).json({ detail: "Your Google email isn't verified." });
+  }
+  loginLimiter.clear(limitKey);
+  const email = payload.email.toLowerCase().trim();
+  let user = await findUserByEmail(email);
+
+  if (user) {
+    // Same email = same person: Google has confirmed they own it, so link it to the existing account.
+    if (!user.google_sub) {
+      user = (await updateUser(user.id, { google_sub: payload.sub })) || user;
+    }
+    return res.json({ token: create_token(user.id, email), user: serialize_user(user), is_new: false });
+  }
+
+  // New person: they must have ticked the Terms box on the sign-up page first.
+  if (accept_terms !== true) {
+    return res.status(409).json({ detail: "There's no KIVO account for this Google email yet. Sign up first.", code: "needs_signup" });
+  }
+  const id = crypto.randomUUID();
+  const newUser: User = {
+    id,
+    name: String(payload.name || email.split("@")[0]).trim(),
+    email,
+    // No password yet: a random hash nobody knows. They can set one later with "Forgot password".
+    password_hash: hash_password(crypto.randomBytes(32).toString("hex")),
+    google_sub: payload.sub,
+    university: "",
+    degree: "",
+    year: "",
+    linkedin: "",
+    skills: [],
+    bio: "",
+    location: "",
+    headline: "",
+    open_to_opportunities: true,
+    profile_type: cleanProfileType(profile_type),
+    current_role: "",
+    experience_years: "",
+    terms_accepted_at: now_iso(),
+    terms_version: TERMS_VERSION,
+    created_at: now_iso(),
+  };
+  await createUser(newUser);
+  return res.json({ token: create_token(id, email), user: serialize_user(newUser), is_new: true });
 });
 
 api.get("/auth/me", getCurrentUser, (req: AuthenticatedRequest, res) => {

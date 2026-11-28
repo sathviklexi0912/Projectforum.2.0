@@ -44,6 +44,16 @@ export function AuthProvider({ children }) {
     return user;
   };
 
+  // Google sign-in: send Google's ID token to our server, which checks it and signs the person in.
+  const googleAuth = async (credential, extra = {}) => {
+    const res = await api.post("/auth/google", { credential, ...extra });
+    const { token, user, is_new } = res.data;
+    localStorage.setItem("pf_token", token);
+    api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+    setUser(user);
+    return { user, isNew: is_new };
+  };
+
   const logout = () => {
     localStorage.removeItem("pf_token");
     delete api.defaults.headers.common["Authorization"];
@@ -57,7 +67,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, login, register, googleAuth, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );
