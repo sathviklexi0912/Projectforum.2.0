@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import Navbar from "@/components/Navbar";
@@ -7,10 +7,28 @@ import { toast } from "sonner";
 import { User, Mail, Lock } from "lucide-react";
 import usePageTitle from "@/lib/usePageTitle";
 import ProfileTypeFields from "@/components/ProfileTypeFields";
-import GoogleButton from "@/components/GoogleButton";
+import SocialSignIn from "@/components/SocialSignIn";
 
 export default function SignUp() {
   usePageTitle("Create your profile");
+
+  // Messages for when a GitHub sign-in bounces back with a problem.
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("oauth_error");
+    if (!code) return;
+    const messages = {
+      needs_signup: "There's no KIVO account for that email yet. Tick the Terms box below, then sign up with GitHub.",
+      no_email: "Your GitHub account has no verified email. Verify one in GitHub settings, or use email sign-up.",
+      cancelled: "Sign-in was cancelled.",
+      expired: "That sign-in link expired. Please try again.",
+      unavailable: "GitHub sign-in isn't available right now.",
+      failed: "GitHub sign-in failed. Please try again.",
+    };
+    // Small delay so the message isn't lost while the page is still mounting.
+    setTimeout(() => toast.error(messages[code] || messages.failed, { duration: 8000 }), 300);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -82,12 +100,7 @@ export default function SignUp() {
             </p>
           </div>
 
-          <GoogleButton
-            onCredential={handleGoogle}
-            text="signup_with"
-            disabled={!accepted}
-            note={accepted ? null : "Tick the Terms box at the bottom first to use Google."}
-          />
+          <SocialSignIn mode="signup" onGoogleCredential={handleGoogle} accepted={accepted} profileType={formData.profile_type} />
           <form onSubmit={handleSubmit} className="space-y-4" data-testid="signup-form">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: "var(--pf-muted)" }}>

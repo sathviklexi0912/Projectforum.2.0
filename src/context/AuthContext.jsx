@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { api } from "@/lib/api";
 
 const AuthContext = createContext();
@@ -54,6 +54,20 @@ export function AuthProvider({ children }) {
     return { user, isNew: is_new };
   };
 
+  // Used after a redirect sign-in (GitHub): store the token the server handed back and load the user.
+  const acceptToken = useCallback(async (token) => {
+    api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+    try {
+      const res = await api.get("/auth/me");
+      localStorage.setItem("pf_token", token);
+      setUser(res.data);
+      return res.data;
+    } catch (e) {
+      delete api.defaults.headers.common["Authorization"];
+      throw e;
+    }
+  }, []);
+
   const logout = () => {
     localStorage.removeItem("pf_token");
     delete api.defaults.headers.common["Authorization"];
@@ -67,7 +81,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, googleAuth, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, login, register, googleAuth, acceptToken, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );

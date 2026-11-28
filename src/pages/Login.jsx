@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import Navbar from "@/components/Navbar";
@@ -6,7 +6,7 @@ import Footer from "@/components/Footer";
 import { toast } from "sonner";
 import { LogIn, Lock, Mail } from "lucide-react";
 import usePageTitle from "@/lib/usePageTitle";
-import GoogleButton from "@/components/GoogleButton";
+import SocialSignIn from "@/components/SocialSignIn";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -15,6 +15,24 @@ export default function Login() {
   const { login, googleAuth } = useAuth();
   const navigate = useNavigate();
   usePageTitle("Log in");
+
+  // Messages for when a GitHub sign-in bounces back with a problem.
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("oauth_error");
+    if (!code) return;
+    const messages = {
+      needs_signup: "There's no KIVO account for that email yet. Tick the Terms box below, then sign up with GitHub.",
+      no_email: "Your GitHub account has no verified email. Verify one in GitHub settings, or use email sign-up.",
+      cancelled: "Sign-in was cancelled.",
+      expired: "That sign-in link expired. Please try again.",
+      unavailable: "GitHub sign-in isn't available right now.",
+      failed: "GitHub sign-in failed. Please try again.",
+    };
+    // Small delay so the message isn't lost while the page is still mounting.
+    setTimeout(() => toast.error(messages[code] || messages.failed, { duration: 8000 }), 300);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -57,7 +75,7 @@ export default function Login() {
             </p>
           </div>
 
-          <GoogleButton onCredential={handleGoogle} text="signin_with" />
+          <SocialSignIn mode="login" onGoogleCredential={handleGoogle} />
           <form onSubmit={handleSubmit} className="space-y-4" data-testid="login-form">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: "var(--pf-muted)" }}>

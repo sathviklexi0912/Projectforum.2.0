@@ -20,15 +20,19 @@ function loadGoogleScript() {
   return scriptPromise;
 }
 
-let clientIdPromise = null;
-function getClientId() {
-  if (!clientIdPromise) {
-    clientIdPromise = api.get("/config").then((r) => r.data?.google_client_id || null).catch(() => null);
+let configPromise = null;
+// Which sign-in options the server has switched on (Google Client ID, GitHub).
+export function getAuthConfig() {
+  if (!configPromise) {
+    configPromise = api.get("/config").then((r) => r.data || {}).catch(() => ({}));
   }
-  return clientIdPromise;
+  return configPromise;
+}
+function getClientId() {
+  return getAuthConfig().then((c) => c.google_client_id || null);
 }
 
-export default function GoogleButton({ onCredential, text = "continue_with", showDivider = true, disabled = false, note = null }) {
+export default function GoogleButton({ onCredential, text = "continue_with", showDivider = false, disabled = false, note = null }) {
   const ref = useRef(null);
   const cb = useRef(onCredential);
   cb.current = onCredential;

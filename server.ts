@@ -363,7 +363,7 @@ const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : nul
 
 // Public settings the front end needs. The Client ID is not a secret (it is visible in every Google button).
 api.get("/config", (_req, res) => {
-  res.json({ google_client_id: GOOGLE_CLIENT_ID || null });
+  res.json({ google_client_id: GOOGLE_CLIENT_ID || null, github_enabled: !!(GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET) });
 });
 
 api.post("/auth/google", async (req, res) => {
@@ -391,29 +391,44 @@ api.post("/auth/google", async (req, res) => {
     return res.status(401).json({ detail: "Your Google email isn't verified." });
   }
   loginLimiter.clear(limitKey);
-  const email = payload.email.toLowerCase().trim();
-  let user = await findUserByEmail(email);
-
-  if (user) {
-    // Same email = same person: Google has confirmed they own it, so link it to the existing account.
-    if (!user.google_sub) {
-      user = (await updateUser(user.id, { google_sub: payload.sub })) || user;
-    }
-    return res.json({ token: create_token(user.id, email), user: serialize_user(user), is_new: false });
-  }
-
-  // New person: they must have ticked the Terms box on the sign-up page first.
-  if (accept_terms !== true) {
+  const result = await signInWithProvider({
+    email: payload.email,
+    name: payload.name || "",
+    link: { google_sub: payload.sub },
+    acceptTerms: accept_terms === true,
+    profileType: profile_type,
+  });
+  if (result.kind === "needs_signup") {
     return res.status(409).json({ detail: "There's no KIVO account for this Google email yet. Sign up first.", code: "needs_signup" });
   }
-  const id = crypto.randomUUID();
+  return res.json({ token: create_token(result.user.id, result.user.email), user: serialize_user(result.user), is_new: result.kind === "created" });
+});
+
+// Shared by Google and GitHub: same email = same person, so link to the existing account; new people must have accepted the Terms.
+async function signInWithProvider(opts: {
+  email: string;
+  name: string;
+  link: Partial<User>;
+  acceptTerms: boolean;
+  profileType?: string;
+}): Promise<{ kind: "existing" | "created"; user: User } | { kind: "needs_signup" }> {
+  const email = opts.email.toLowerCase().trim();
+  const existing = await findUserByEmail(email);
+  if (existing) {
+    const missing = Object.fromEntries(
+      Object.entries(opts.link).filter(([k]) => !(existing as any)[k])
+    ) as Partial<User>;
+    const user = Object.keys(missing).length ? (await updateUser(existing.id, missing)) || existing : existing;
+    return { kind: "existing", user };
+  }
+  if (!opts.acceptTerms) return { kind: "needs_signup" };
   const newUser: User = {
-    id,
-    name: String(payload.name || email.split("@")[0]).trim(),
+    id: crypto.randomUUID(),
+    name: String(opts.name || email.split("@")[0]).trim().slice(0, 80),
     email,
     // No password yet: a random hash nobody knows. They can set one later with "Forgot password".
     password_hash: hash_password(crypto.randomBytes(32).toString("hex")),
-    google_sub: payload.sub,
+    ...opts.link,
     university: "",
     degree: "",
     year: "",
@@ -423,7 +438,7 @@ api.post("/auth/google", async (req, res) => {
     location: "",
     headline: "",
     open_to_opportunities: true,
-    profile_type: cleanProfileType(profile_type),
+    profile_type: cleanProfileType(opts.profileType),
     current_role: "",
     experience_years: "",
     terms_accepted_at: now_iso(),
@@ -431,7 +446,98 @@ api.post("/auth/google", async (req, res) => {
     created_at: now_iso(),
   };
   await createUser(newUser);
-  return res.json({ token: create_token(id, email), user: serialize_user(newUser), is_new: true });
+  return { kind: "created", user: newUser };
+}
+
+// ---------- GitHub sign-in ----------
+// GitHub uses a redirect: we send the person to GitHub, GitHub sends them back with a one-time code,
+// and our server swaps that code (using the secret) for their verified email.
+const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || "";
+const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET || "";
+const OAUTH_COOKIE = "kivo_oauth";
+
+function readCookie(req: Request, name: string): string {
+  const raw = req.headers.cookie || "";
+  for (const part of raw.split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(v.join("="));
+  }
+  return "";
+}
+
+function githubCallbackUrl(req: Request): string {
+  return `${req.protocol}://${req.get("host")}/api/auth/github/callback`;
+}
+
+api.get("/auth/github/start", (req, res) => {
+  if (!GITHUB_CLIENT_ID || !GITHUB_CLIENT_SECRET) return res.redirect("/login?oauth_error=unavailable");
+  const mode = req.query.mode === "signup" ? "signup" : "login";
+  const nonce = crypto.randomBytes(16).toString("hex");
+  // The state is signed, expires in 10 minutes, and must match a cookie only this browser has (stops forged logins).
+  const state = jwt.sign(
+    { nonce, mode, terms: mode === "signup" && req.query.terms === "1", pt: String(req.query.pt || "") },
+    JWT_SECRET,
+    { expiresIn: "10m" }
+  );
+  res.cookie(OAUTH_COOKIE, nonce, { httpOnly: true, secure: IS_PROD, sameSite: "lax", maxAge: 10 * 60 * 1000, path: "/api/auth/github" });
+  const url = new URL("https://github.com/login/oauth/authorize");
+  url.searchParams.set("client_id", GITHUB_CLIENT_ID);
+  url.searchParams.set("redirect_uri", githubCallbackUrl(req));
+  url.searchParams.set("scope", "read:user user:email");
+  url.searchParams.set("state", state);
+  url.searchParams.set("allow_signup", "true");
+  res.redirect(url.toString());
+});
+
+api.get("/auth/github/callback", async (req, res) => {
+  const fail = (code: string) => res.redirect(`/login?oauth_error=${code}`);
+  res.clearCookie(OAUTH_COOKIE, { path: "/api/auth/github" });
+  if (!GITHUB_CLIENT_ID || !GITHUB_CLIENT_SECRET) return fail("unavailable");
+  const code = typeof req.query.code === "string" ? req.query.code : "";
+  const stateRaw = typeof req.query.state === "string" ? req.query.state : "";
+  if (!code || !stateRaw) return fail("cancelled");
+  let state: { nonce: string; mode: string; terms: boolean; pt: string };
+  try {
+    state = jwt.verify(stateRaw, JWT_SECRET) as any;
+  } catch {
+    return fail("expired");
+  }
+  if (!state.nonce || state.nonce !== readCookie(req, OAUTH_COOKIE)) return fail("expired");
+
+  try {
+    const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ client_id: GITHUB_CLIENT_ID, client_secret: GITHUB_CLIENT_SECRET, code, redirect_uri: githubCallbackUrl(req) }),
+    });
+    const tokenJson: any = await tokenRes.json();
+    if (!tokenJson.access_token) return fail("failed");
+    const gh = { Authorization: `Bearer ${tokenJson.access_token}`, Accept: "application/vnd.github+json", "User-Agent": "KIVO" };
+    const [profileRes, emailsRes] = await Promise.all([
+      fetch("https://api.github.com/user", { headers: gh }),
+      fetch("https://api.github.com/user/emails", { headers: gh }),
+    ]);
+    const profile: any = await profileRes.json();
+    const emails: any[] = emailsRes.ok ? await emailsRes.json() : [];
+    // Only trust an email GitHub has verified, preferring the primary one.
+    const best = emails.find((e) => e.primary && e.verified) || emails.find((e) => e.verified);
+    if (!best?.email || !profile?.id) return fail("no_email");
+
+    const result = await signInWithProvider({
+      email: best.email,
+      name: profile.name || profile.login || "",
+      link: { github_id: String(profile.id) },
+      acceptTerms: state.mode === "signup" && state.terms === true,
+      profileType: state.pt,
+    });
+    if (result.kind === "needs_signup") return res.redirect("/signup?oauth_error=needs_signup");
+    const token = create_token(result.user.id, result.user.email);
+    // Token goes in the URL fragment (#), which browsers never send to any server or log.
+    return res.redirect(`/auth/complete#token=${encodeURIComponent(token)}&new=${result.kind === "created" ? 1 : 0}`);
+  } catch (e) {
+    console.error("GitHub sign-in error:", (e as Error).message);
+    return fail("failed");
+  }
 });
 
 api.get("/auth/me", getCurrentUser, (req: AuthenticatedRequest, res) => {

@@ -191,7 +191,7 @@ export const PRIVACY = {
         {
           list: [
             "Account details: your name, email address and password (stored only in scrambled, hashed form that no one can read).",
-            "If you sign in with Google: your name, email address and a Google account ID that Google shares with us. We never see your Google password.",
+            "If you sign in with Google or GitHub: your name, email address and an account ID that the provider shares with us. We never see your Google or GitHub password.",
             "Profile details you choose to add: whether you are a student, graduate or working professional; institution or organisation; degree and year of study, or current role and years of experience; LinkedIn link; location; headline; bio; skills; and whether you are open to opportunities.",
             "Your Work: projects, links and challenge submissions, including your explanation, time spent and key learnings.",
             "If you post a challenge for an organisation: the organisation's name, your contact email and the details of the brief.",

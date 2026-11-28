@@ -12,6 +12,7 @@ import Dashboard from "@/pages/Dashboard";
 import PublicProfile from "@/pages/PublicProfile";
 import EditProfile from "@/pages/EditProfile";
 import Login from "@/pages/Login";
+import AuthComplete from "@/pages/AuthComplete";
 import SignUp from "@/pages/SignUp";
 import PasswordReset from "@/pages/PasswordReset";
 import SubmitChallenge from "@/pages/SubmitChallenge";
@@ -60,6 +61,7 @@ export default function App() {
               </ProtectedRoute>
             } />
             <Route path="/login" element={<Login />} />
+            <Route path="/auth/complete" element={<AuthComplete />} />
             <Route path="/signup" element={<SignUp />} />
             <Route path="/reset-password" element={<PasswordReset />} />
             <Route path="/submit-challenge" element={<SubmitChallenge />} />

@@ -9,6 +9,7 @@ export interface User {
   email: string;
   password_hash: string;
   google_sub?: string;
+  github_id?: string;
   university?: string;
   degree?: string;
   year?: string;
@@ -105,6 +106,7 @@ const userSchema = new mongoose.Schema<User>({
   email: { type: String, required: true, unique: true },
   password_hash: { type: String, required: true },
   google_sub: { type: String, default: "" },
+  github_id: { type: String, default: "" },
   university: { type: String, default: "" },
   degree: { type: String, default: "" },
   year: { type: String, default: "" },
