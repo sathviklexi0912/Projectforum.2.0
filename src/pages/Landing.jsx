@@ -19,6 +19,64 @@ const POSE = [
   { s: 0.9, y: 42, z: 1, o: 0.75 },
 ];
 
+/* Placeholder while challenges load, so the hero never shows an empty gap. */
+function DeckSkeleton() {
+  return (
+    <div className="relative h-[330px]" aria-hidden="true">
+      {[2, 1, 0].map((i) => (
+        <div
+          key={i}
+          className="pf-card absolute inset-x-0 h-[260px] animate-pulse"
+          style={{ top: i * 22, transform: `scale(${1 - i * 0.04})`, opacity: 1 - i * 0.25 }}
+        >
+          <div className="p-7 space-y-4">
+            <div className="h-5 w-24 rounded" style={{ background: "var(--pf-tag-bg)" }} />
+            <div className="h-7 w-4/5 rounded" style={{ background: "var(--pf-tag-bg)" }} />
+            <div className="h-4 w-3/5 rounded" style={{ background: "var(--pf-tag-bg)" }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* Shown when no challenges are open: what a KIVO profile looks like. Clearly an example, with placeholder text. */
+function ProfilePreview() {
+  const work = [
+    { cat: "Marketing", title: "Launch plan for a D2C snack brand", by: "KIVO Review Team" },
+    { cat: "Data & AI", title: "Churn analysis for a subscription app", by: "KIVO Review Team" },
+  ];
+  return (
+    <div className="pf-card p-6 sm:p-7 relative" data-testid="profile-preview">
+      <span className="pf-mono text-[.68rem] uppercase tracking-[.08em] absolute top-4 right-5" style={{ color: "var(--pf-muted)" }}>Example profile</span>
+      <div className="flex items-center gap-4">
+        <span className="w-14 h-14 rounded-xl grid place-items-center font-display text-xl font-extrabold" style={{ background: "var(--pf-primary)", color: "var(--pf-on-primary)" }}>Y</span>
+        <div>
+          <p className="font-display text-xl font-bold">Your name</p>
+          <p className="text-sm" style={{ color: "var(--pf-muted)" }}>Student · Your college</p>
+        </div>
+      </div>
+      <div className="mt-6 pt-5 border-t" style={{ borderColor: "var(--pf-rule)" }}>
+        <p className="pf-mono text-[.7rem] uppercase tracking-[.08em] mb-3" style={{ color: "var(--pf-muted)" }}>Verified work</p>
+        <ul className="space-y-3">
+          {work.map((w) => (
+            <li key={w.title} className="rounded-lg border p-4" style={{ borderColor: "var(--pf-card-border)", background: "var(--pf-tag-bg)" }}>
+              <span className="text-[.68rem] font-semibold uppercase tracking-[.07em]" style={{ color: categoryColors(w.cat)[1] }}>{w.cat}</span>
+              <p className="font-semibold mt-1">{w.title}</p>
+              <p className="text-xs mt-2 inline-flex items-center gap-1.5" style={{ color: "var(--pf-ok)" }}>
+                <BadgeCheck className="w-3.5 h-3.5" /> Verified by {w.by}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="mt-5 text-sm" style={{ color: "var(--pf-muted)" }}>
+        One link you can send to any recruiter.
+      </p>
+    </div>
+  );
+}
+
 function BriefDeck({ items }) {
   const navigate = useNavigate();
   const [order, setOrder] = useState([0, 1, 2]);
@@ -29,14 +87,7 @@ function BriefDeck({ items }) {
     setOrder((o) => [o[1], o[2], o[0]]);
   };
 
-  if (deck.length === 0) {
-    return (
-      <div className="pf-card p-8 text-center">
-        <span className="pf-sticker">Briefs coming soon</span>
-        <p className="mt-4 font-display text-xl">New challenges are being lined up with companies.</p>
-      </div>
-    );
-  }
+  if (deck.length === 0) return <ProfilePreview />;
 
   return (
     <div className="relative">
@@ -154,7 +205,7 @@ export default function Landing() {
           </div>
 
           <div className="pf-fade-up" style={{ animationDelay: "150ms" }}>
-            {loading ? <div className="h-[330px]" /> : <BriefDeck items={all} />}
+            {loading ? <DeckSkeleton /> : <BriefDeck items={all} />}
           </div>
         </section>
 

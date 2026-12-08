@@ -73,9 +73,6 @@ html, body {
 }
 body {
   overflow-x: clip;
-  background-image: radial-gradient(var(--pf-dot) 1.1px, transparent 1.2px);
-  background-size: 24px 24px;
-  background-attachment: fixed;
 }
 #root { position: relative; z-index: 1; }
 
