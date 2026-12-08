@@ -41,14 +41,14 @@ function DeckSkeleton() {
 }
 
 /* Shown when no challenges are open: what a KIVO profile looks like. Clearly an example, with placeholder text. */
-function ProfilePreview() {
+function ProfilePreview({ label = "Example profile", footer = "One link you can send to any recruiter." }) {
   const work = [
     { cat: "Marketing", title: "Launch plan for a D2C snack brand", by: "KIVO Review Team" },
     { cat: "Data & AI", title: "Churn analysis for a subscription app", by: "KIVO Review Team" },
   ];
   return (
-    <div className="pf-card p-6 sm:p-7 relative" data-testid="profile-preview">
-      <span className="pf-mono text-[.68rem] uppercase tracking-[.08em] absolute top-4 right-5" style={{ color: "var(--pf-muted)" }}>Example profile</span>
+    <div className="pf-card pf-lift p-6 sm:p-7 relative max-w-[460px] mx-auto" data-testid="profile-preview">
+      <span className="pf-mono text-[.68rem] uppercase tracking-[.08em] absolute top-4 right-5" style={{ color: "var(--pf-muted)" }}>{label}</span>
       <div className="flex items-center gap-4">
         <span className="w-14 h-14 rounded-xl grid place-items-center font-display text-xl font-extrabold" style={{ background: "var(--pf-primary)", color: "var(--pf-on-primary)" }}>Y</span>
         <div>
@@ -71,7 +71,7 @@ function ProfilePreview() {
         </ul>
       </div>
       <p className="mt-5 text-sm" style={{ color: "var(--pf-muted)" }}>
-        One link you can send to any recruiter.
+        {footer}
       </p>
     </div>
   );
@@ -80,7 +80,17 @@ function ProfilePreview() {
 function BriefDeck({ items }) {
   const navigate = useNavigate();
   const [order, setOrder] = useState([0, 1, 2]);
+  const [paused, setPaused] = useState(false);
   const deck = items.slice(0, 3);
+
+  // Flip to the next brief every 5 seconds; stops while the mouse or keyboard is on the deck,
+  // and never runs for people who have asked their device to reduce motion.
+  useEffect(() => {
+    if (paused || deck.length < 2) return;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => setOrder((o) => [o[1], o[2], o[0]]), 5000);
+    return () => clearInterval(t);
+  }, [paused, deck.length]);
 
   const shuffle = (e) => {
     burst(e.currentTarget, 10);
@@ -90,7 +100,13 @@ function BriefDeck({ items }) {
   if (deck.length === 0) return <ProfilePreview />;
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
       <div className="relative h-[330px] sm:h-[340px] max-w-[460px] mx-auto">
         {deck.map((c, i) => {
           const pos = order.indexOf(i);
@@ -132,7 +148,24 @@ function BriefDeck({ items }) {
           );
         })}
       </div>
-      <div className="flex justify-center mt-2">
+      <div className="flex items-center justify-center gap-4 mt-2">
+        <div className="flex gap-1.5" role="tablist" aria-label="Choose a brief">
+          {deck.map((c, i) => {
+            const on = order[0] === i;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                aria-label={c.title}
+                onClick={() => setOrder((o) => [i, ...o.filter((v) => v !== i)])}
+                className="h-2 rounded-full transition-all duration-300"
+                style={{ width: on ? 22 : 8, background: on ? "var(--pf-primary)" : "var(--pf-card-border)" }}
+              />
+            );
+          })}
+        </div>
         <button type="button" onClick={shuffle} className="pf-btn-secondary !py-2 !px-4 !text-sm" data-testid="shuffle-briefs">
           <Shuffle className="w-4 h-4" /> Next brief
         </button>
@@ -147,11 +180,32 @@ const STEPS = [
   { icon: BadgeCheck, title: "Get verified", text: "Your work is reviewed by the host, or by the KIVO team for practice briefs. Verified work goes on your profile with the reviewer's name." },
 ];
 
+const HERO = {
+  work: {
+    tab: "I'm looking for work",
+    title: <>Prove your skills on <span className="pf-mark">real</span> business problems.</>,
+    text: "Complete a brief, get your work reviewed, and build a profile that speaks louder than a resume.",
+    primary: { to: "/challenges", label: "Find a challenge", testId: "hero-explore-btn" },
+    secondary: { to: "/signup", label: "Create your profile", testId: "hero-signup-btn" },
+    points: ["Free to join", "Every submission reviewed", "One profile to share"],
+  },
+  hiring: {
+    tab: "I'm hiring",
+    title: <>Hire from <span className="pf-mark">work</span> you can see, not resumes.</>,
+    text: "Post a real problem, see how people solve it, and shortlist from finished, reviewed work.",
+    primary: { to: "/submit-challenge", label: "Post a challenge", testId: "hero-host-btn" },
+    secondary: { to: "/talent", label: "Browse talent", testId: "hero-talent-btn" },
+    points: ["Free to post", "We review proposals first", "Shortlist from real work"],
+  },
+};
+
 export default function Landing() {
   usePageTitle(null);
   const { user } = useAuth();
   const [all, setAll] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [audience, setAudience] = useState("work");
+  const hero = HERO[audience];
   const [cat, setCat] = useState("All");
 
   useEffect(() => {
@@ -171,43 +225,78 @@ export default function Landing() {
 
       <main className="flex-1">
         {/* ---------- HERO ---------- */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 md:pt-16 pb-14 grid lg:grid-cols-[1.1fr_1fr] gap-12 lg:gap-10 items-center">
-          <div className="pf-fade-up">
-            <span className="pf-sticker">
-              <span className="pf-dot" aria-hidden="true" /> Early access · Bengaluru
-            </span>
+        <div className="relative overflow-hidden">
+          {/* Soft colour glow instead of a flat background */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            <div className="absolute -top-40 right-[-10%] w-[620px] h-[620px] rounded-full blur-3xl opacity-[.22]" style={{ background: "var(--pf-primary)" }} />
+            <div className="absolute top-[45%] left-[-12%] w-[420px] h-[420px] rounded-full blur-3xl opacity-[.10]" style={{ background: "var(--pf-accent)" }} />
+          </div>
 
-            <h1 className="font-display text-[clamp(2.5rem,5.6vw,4.3rem)] mt-6 max-w-[16ch]">
-              Prove your skills on <span className="pf-mark">real</span> business problems.
-            </h1>
+          <section className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-10 md:pt-14 pb-14 grid lg:grid-cols-[1.1fr_1fr] gap-12 lg:gap-10 items-center">
+            <div className="pf-fade-up">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="pf-sticker">
+                  <span className="pf-dot" aria-hidden="true" /> Early access · Bengaluru
+                </span>
+              </div>
 
-            <p className="mt-6 text-[1.12rem] max-w-[46ch]" style={{ color: "var(--pf-muted)" }}>
-              KIVO connects people who want to show what they can do with organisations that have problems to solve. Complete a brief, get your work reviewed, and build a profile that speaks for you.
-            </p>
+              {/* Who is this for? Switches the message, buttons and the picture on the right. */}
+              <div className="mt-6 inline-flex p-1 rounded-xl border" style={{ borderColor: "var(--pf-card-border)", background: "var(--pf-card-bg)" }} role="tablist" aria-label="Who are you?">
+                {Object.entries(HERO).map(([key, h]) => {
+                  const on = audience === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => setAudience(key)}
+                      className="px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
+                      style={on ? { background: "var(--pf-primary)", color: "var(--pf-on-primary)" } : { color: "var(--pf-muted)" }}
+                      data-testid={`hero-tab-${key}`}
+                    >
+                      {h.tab}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link to="/challenges" className="pf-btn-primary !text-base !px-6 !py-3.5" data-testid="hero-explore-btn">
-                Find a challenge <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link to="/submit-challenge" className="pf-btn-secondary !text-base !px-6 !py-3.5" data-testid="hero-host-btn">
-                Post a challenge
-              </Link>
+              <div key={audience} className="pf-fade-up">
+                <h1 className="font-display text-[clamp(2.4rem,5.4vw,4.1rem)] mt-6 max-w-[16ch]">{hero.title}</h1>
+
+                <p className="mt-5 text-[1.12rem] max-w-[44ch]" style={{ color: "var(--pf-muted)" }}>{hero.text}</p>
+
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <Link to={hero.primary.to} className="pf-btn-primary !text-base !px-6 !py-3.5" data-testid={hero.primary.testId}>
+                    {hero.primary.label} <ArrowRight className="w-4 h-4" />
+                  </Link>
+                  <Link to={hero.secondary.to} className="pf-btn-secondary !text-base !px-6 !py-3.5" data-testid={hero.secondary.testId}>
+                    {hero.secondary.label}
+                  </Link>
+                </div>
+
+                <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium" style={{ color: "var(--pf-muted)" }}>
+                  {hero.points.map((t) => (
+                    <li key={t} className="inline-flex items-center gap-1.5">
+                      <Check className="w-4 h-4" style={{ color: "var(--pf-ok)" }} />
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
-            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium" style={{ color: "var(--pf-muted)" }}>
-              {["Free to join", "Every submission reviewed", "One profile to share"].map((t) => (
-                <li key={t} className="inline-flex items-center gap-1.5">
-                  <Check className="w-4 h-4" style={{ color: "var(--pf-ok)" }} />
-                  {t}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="pf-fade-up" style={{ animationDelay: "150ms" }}>
-            {loading ? <DeckSkeleton /> : <BriefDeck items={all} />}
-          </div>
-        </section>
+            <div className="pf-fade-up" style={{ animationDelay: "150ms" }}>
+              {audience === "hiring" ? (
+                <div key="hiring" className="pf-fade-up"><ProfilePreview label="What you'll see" footer="Every piece of work is reviewed before it's marked verified." /></div>
+              ) : loading ? (
+                <DeckSkeleton />
+              ) : (
+                <BriefDeck items={all} />
+              )}
+            </div>
+          </section>
+        </div>
 
         {/* ---------- TICKER (real challenge titles) ---------- */}
         {tickerItems.length > 0 && (
